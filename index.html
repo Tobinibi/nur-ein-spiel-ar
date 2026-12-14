@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LUCKY LOOP – Dein Bonus</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Permanent+Marker&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<!-- Startscreen: Tipp ist für Kamera + Ton nötig und Teil der Täuschung -->
+<section id="start" class="overlay">
+  <div class="logo">∞ LUCKY LOOP</div>
+  <h1>DEIN BONUS<br>WARTET.</h1>
+  <p class="sub">100 Freispiele · nur heute · nur für dich</p>
+  <button id="go" class="cta">TIPPEN ZUM FREISCHALTEN</button>
+  <p class="fine">Kamera und Ton werden für das Erlebnis benötigt.</p>
+</section>
+
+<div id="scan" class="hint hidden">Richte die Kamera auf das Plakat</div>
+
+<!-- Auflösung -->
+<section id="end" class="overlay hidden">
+  <h2>100 FREISPIELE.<br><span class="marker"><em>0</em> FREIHEIT.</span></h2>
+  <p class="q">Nur ein Spiel?</p>
+  <p class="help">Hilfe, kostenfrei &amp; anonym:<br><a href="tel:08001372700">BIÖG 0800 1 37 27 00</a></p>
+  <button id="again" class="cta ghost">Nochmal?</button>
+  <p class="fine">Fiktive Kampagne eines Studienprojekts. LUCKY LOOP gibt es nicht.</p>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

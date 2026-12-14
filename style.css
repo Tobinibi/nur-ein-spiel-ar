@@ -1,0 +1,36 @@
+:root { --pink:#ff2d8a; --gold:#f5c542; --ink:#0b0508; --paper:#f4efe6; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--ink); color:#fff; overflow:hidden;
+  font-family:"Anton", "Helvetica Neue", Arial Narrow, sans-serif; -webkit-tap-highlight-color:transparent; }
+#stage { position:fixed; inset:0; }
+#stage video { object-fit:cover; }
+
+.overlay { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; padding:2rem 1.5rem; z-index:10; }
+.hidden { display:none !important; }
+
+#start { background:radial-gradient(circle at 50% 40%, #4a0f2e 0%, var(--ink) 70%); }
+.logo { color:var(--gold); letter-spacing:.08em; font-size:1.1rem; margin-bottom:1.5rem; }
+#start h1 { font-size:clamp(3rem, 16vw, 6rem); line-height:.92; margin:0; color:#fff;
+  text-shadow:0 0 18px var(--pink), 0 0 42px var(--pink); animation:pulse 1.2s ease-in-out infinite; }
+.sub { font-family:system-ui, sans-serif; color:#ffd1e6; margin:1rem 0 2rem; }
+.cta { font:inherit; font-size:1.25rem; letter-spacing:.04em; color:#000; background:var(--gold); border:0;
+  padding:1rem 1.6rem; border-radius:999px; box-shadow:0 0 0 4px #000, 0 0 30px var(--gold); cursor:pointer;
+  transform:rotate(-2deg); }
+.cta.ghost { background:transparent; color:#fff; box-shadow:0 0 0 2px #fff; transform:none; }
+.fine { font-family:system-ui, sans-serif; font-size:.75rem; color:#aaa; margin-top:1.5rem; max-width:22rem; }
+@keyframes pulse { 50% { text-shadow:0 0 6px var(--pink), 0 0 14px var(--pink); } }
+
+.hint { position:fixed; left:50%; bottom:12%; transform:translateX(-50%); z-index:9; padding:.7rem 1.1rem;
+  background:rgba(0,0,0,.6); border:2px solid var(--pink); border-radius:.4rem; font-family:system-ui, sans-serif;
+  font-weight:700; white-space:nowrap; }
+
+#end { background:rgba(8,3,6,.78); backdrop-filter:blur(3px); animation:fadein 1.2s ease both; }
+#end h2 { font-size:clamp(2.6rem, 12vw, 5rem); line-height:.95; margin:0; color:#fff; }
+#end .marker { display:inline-block; margin-top:.6rem; padding:.2em .45em; background:var(--paper); color:#111;
+  font-family:"Permanent Marker", cursive; font-weight:400; transform:rotate(-3deg); box-shadow:0 6px 18px #0008; }
+#end .marker em { font-style:normal; color:var(--pink); }
+#end .q { color:var(--pink); font-size:2rem; margin:2rem 0 .5rem; }
+#end .help { font-family:system-ui, sans-serif; color:#ddd; line-height:1.5; margin:0 0 2rem; }
+#end .help a { color:#fff; font-weight:800; font-size:1.3rem; }
+@keyframes fadein { from { opacity:0; } }
