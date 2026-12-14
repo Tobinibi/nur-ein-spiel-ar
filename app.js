@@ -75,7 +75,7 @@ const STICKERS = [
   { src: 'limited', x: 500, y: 402, w: 231, h: 31.5, rot: -9, depth: .26, droop: -.4 },
   { src: 'heute', x: 118, y: 418, w: 240, h: 28, rot: 6, depth: .22, droop: .5 },
   { src: 'sale', x: 200, y: 298, w: 48, h: 48, rot: -10, depth: .14, droop: .6 },
-  { src: 'lucky', x: 300, y: 258, w: 77, h: 14.3, rot: -6, depth: .09, droop: -.3 },
+  { src: 'lucky', x: 300, y: 288, w: 77, h: 14.3, rot: -6, depth: .09, droop: -.3 },
 ];
 
 // ---------- Ton (WebAudio, synthetisiert – keine Lizenzfragen) ----------
