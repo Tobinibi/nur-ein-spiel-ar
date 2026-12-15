@@ -126,7 +126,7 @@ export class Sign extends Prop {
 
 // ---------- 2 · Slot-Walze „JETZT EINZAHLEN“ ----------
 const N = 6, VIS = 1.5;
-function stripCanvas() {
+function stripCanvas(warn = 'MAHNUNG') {
   return makeCanvas(256, 256 * N, g => {
     g.fillStyle = '#fbf3e4'; g.fillRect(0, 0, 256, 256 * N);
     const cell = (i, f) => { g.save(); g.translate(128, 256 * i + 128); f(); g.restore(); };
@@ -138,12 +138,12 @@ function stripCanvas() {
       for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, l = i % 2 ? 40 : 95; g.lineTo(Math.cos(a) * l, Math.sin(a) * l); } g.closePath(); g.fill(); g.stroke(); });
     cell(4, () => { const l = g.createLinearGradient(-80, -90, 80, 90); l.addColorStop(0, '#9be7ff'); l.addColorStop(1, '#1565c0'); g.fillStyle = l; g.beginPath(); g.moveTo(0, -95); g.lineTo(80, 0); g.lineTo(0, 95); g.lineTo(-80, 0); g.closePath(); g.fill(); g.strokeStyle = '#0d3c7a'; g.lineWidth = 7; g.stroke(); });
     cell(5, () => { g.fillStyle = '#d0021b'; g.beginPath(); g.moveTo(0, -95); g.lineTo(88, 55); g.lineTo(-88, 55); g.closePath(); g.fill();
-      g.fillStyle = '#fff'; g.font = '110px Anton'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 0, 8); g.fillStyle = '#d0021b'; g.font = '40px Anton'; g.fillText('MAHNUNG', 0, 96); });
+      g.fillStyle = '#fff'; g.font = '110px Anton'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 0, 8); g.fillStyle = '#d0021b'; g.font = '40px Anton'; g.fillText(warn, 0, 96); });
     g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 2; for (let i = 1; i < N; i++) { g.beginPath(); g.moveTo(0, i * 256); g.lineTo(256, i * 256); g.stroke(); }
   });
 }
 export class Slot extends Prop {
-  constructor() {
+  constructor({ head = 'JETZT EINZAHLEN', warn = 'MAHNUNG' } = {}) {
     const W = .27, H = .25, D = .09; super(W, H + .08, '255,45,138');
     this.bodyMat = std({ color: 0xc8103e, emissive: 0x2a0008 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), this.bodyMat);
@@ -157,18 +157,18 @@ export class Slot extends Prop {
     })));
     this.front = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: this.frontTex }));
     this.front.position.z = D / 2 + .001;
-    this.headTex = memo('slotHead', () => tex(makeCanvas(900, 230, (g, w, h) => {
+    this.headTex = memo('slotHead' + head, () => tex(makeCanvas(900, 230, (g, w, h) => {
       g.fillStyle = '#2a0610'; g.beginPath(); g.roundRect(0, 0, w, h, 40); g.fill();
       g.lineWidth = 14; g.strokeStyle = goldGrad(g, 0, h); g.stroke();
       for (let x = 40; x < w - 20; x += 56) for (const y of [26, h - 26]) { g.fillStyle = '#fff3c4'; g.shadowColor = '#ffd36b'; g.shadowBlur = 16; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); }
-      g.shadowBlur = 0; bigText(g, 'JETZT EINZAHLEN', w / 2, h / 2 + 6, 112, goldGrad(g, 60, 170));
+      g.shadowBlur = 0; bigText(g, head, w / 2, h / 2 + 6, 112, goldGrad(g, 60, 170));
     })));
     this.head = new THREE.Mesh(new THREE.PlaneGeometry(W + .03, (W + .03) * 230 / 900), new THREE.MeshBasicMaterial({ map: this.headTex, transparent: true }));
     this.head.position.set(0, H / 2 + .036, D / 2 - .01);
     const headBox = new THREE.Mesh(new THREE.BoxGeometry(W + .02, .07, D * .8), this.bodyMat); headBox.position.set(0, H / 2 + .035, -.01);
     this.group.add(body, headBox, this.front, this.head);
     // Walzen
-    const strip = memo('strip', stripCanvas); this.reels = [];
+    const strip = memo('strip' + warn, () => stripCanvas(warn)); this.reels = [];
     const rw = (W - .07) / 3 * .92, rh = rw * 1.55, shade = memo('shade', () => tex(makeCanvas(64, 256, (g, w, h) => {
       const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, 'rgba(0,0,0,.85)'); l.addColorStop(.28, 'rgba(0,0,0,0)'); l.addColorStop(.5, 'rgba(255,255,255,.12)'); l.addColorStop(.72, 'rgba(0,0,0,0)'); l.addColorStop(1, 'rgba(0,0,0,.85)');
       g.fillStyle = l; g.fillRect(0, 0, w, h);
@@ -196,6 +196,7 @@ export class Slot extends Prop {
     this.grayed = false; this.front.material.map = this.frontTex; this.head.material.map = this.headTex; this.bodyMat.color.set(0xc8103e);
     [this.front, this.head].forEach(m => m.material.needsUpdate = true); this.show(0);
   }
+  setReels(arr) { this.reels.forEach((r, i) => { r.p = arr[i]; }); this.lever.rotation.x = 0; this.show(); }
   show() { for (const r of this.reels) r.tex.offset.y = 1 - (r.p + .5) / N - (VIS / 2) / N; }
   update(t) {
     this.fx(t);
@@ -287,4 +288,34 @@ export class Chip extends Prop {
   }
 }
 
-export const PROPS = { sign: Sign, slot: Slot, neon: Neon, chip: Chip };
+// ---------- 5 · Siegel „GRATIS!“ ----------
+export class Badge extends Prop {
+  constructor({ text = 'GRATIS!', sub = '100 % BONUS' } = {}) {
+    const R = .11; super(R * 2, R * 2, '255,210,80');
+    const shape = new THREE.Shape(), n = 24;
+    for (let i = 0; i <= n * 2; i++) { const a = i * Math.PI / n, r = i % 2 ? R * .84 : R; shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+    this.bodyMat = std({ color: 0xf5c542, metalness: .85, roughness: .22, emissive: 0x3a2600 });
+    const body = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .018, bevelEnabled: true, bevelThickness: .007, bevelSize: .005, bevelSegments: 4, curveSegments: 4 }), this.bodyMat);
+    body.position.z = -.009;
+    this.faceTex = memo('badgeFace' + text + sub, () => tex(makeCanvas(512, 512, g => {
+      g.translate(256, 256);
+      const r = g.createRadialGradient(-60, -70, 20, 0, 0, 256); r.addColorStop(0, '#ff5a7a'); r.addColorStop(.6, '#d0103e'); r.addColorStop(1, '#7d0622');
+      g.fillStyle = r; g.beginPath(); g.arc(0, 0, 250, 0, 7); g.fill();
+      g.lineWidth = 16; g.strokeStyle = goldGrad(g, -250, 250); g.beginPath(); g.arc(0, 0, 236, 0, 7); g.stroke();
+      g.setLineDash([10, 12]); g.lineWidth = 5; g.strokeStyle = '#ffe9a8'; g.beginPath(); g.arc(0, 0, 205, 0, 7); g.stroke(); g.setLineDash([]);
+      for (const a of [-2.2, -.95, .95, 2.2]) { g.save(); g.rotate(a); g.fillStyle = '#ffe9a8'; g.font = '44px Anton'; g.textAlign = 'center'; g.fillText('★', 0, -150); g.restore(); }
+      g.rotate(-.14); bigText(g, text, 0, 10, text.length > 7 ? 128 : 150, goldGrad(g, -60, 80), '#3a0612', 12);
+      bigText(g, sub, 0, 112, 44, '#ffffff', '#3a0612', 4);
+    })));
+    this.face = new THREE.Mesh(new THREE.CircleGeometry(R * .78, 64), new THREE.MeshBasicMaterial({ map: this.faceTex }));
+    this.face.position.z = .0175; this.group.add(body, this.face);
+  }
+  reset() { this.grayed = false; this.face.material.map = this.faceTex; this.face.material.needsUpdate = true; this.bodyMat.color.set(0xf5c542); }
+  update(t) {
+    this.fx(t);
+    this.face.rotation.z = t > 1 && t < 7 ? Math.sin(t * 3) * .06 : 0;
+    if (t >= 9 && !this.grayed) { this.grayed = true; this.face.material.map = grayTex(this.faceTex); this.face.material.needsUpdate = true; this.bodyMat.color.set(0x6a6560); }
+  }
+}
+
+export const PROPS = { sign: Sign, slot: Slot, neon: Neon, chip: Chip, badge: Badge };

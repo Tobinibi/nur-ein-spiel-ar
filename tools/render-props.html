@@ -23,13 +23,15 @@ import { PROPS, addLights } from '../props.js';
 const q = new URLSearchParams(location.search), SAVE = q.has('save'), T = +(q.get('t') || 6);
 const POSE = {                                     // Drehung wie „aus dem Screen geflogen“
   sign: { y: .38, x: -.12, z: .1 }, slot: { y: -.34, x: .14, z: -.06 },
-  neon: { y: .3, x: -.1, z: .05 }, chip: { y: 0, x: .5, z: -.25 },
+  neon: { y: .3, x: -.1, z: .05 }, chip: { y: 0, x: .5, z: -.25 }, badge: { y: -.32, x: .12, z: 0 },
 };
 await document.fonts.load('100px Anton');
 const S = 5000, renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false });
 renderer.setSize(S, S); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.setClearColor(0x000000, 0);
 const log = [];
+const ONLY = q.get('only');
 for (const [name, Cls] of Object.entries(PROPS)) {
+  if (ONLY && !ONLY.split(',').includes(name)) continue;
   const scene = new THREE.Scene(); addLights(scene);
   const p = new Cls(); p.still = true; p.reset?.(); p.update(T, 0);
   if (name === 'chip') p.spinner.rotation.y = .45;
