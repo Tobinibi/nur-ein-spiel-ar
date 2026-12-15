@@ -16,28 +16,31 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = v => 1 - Math.pow(1 - clamp(v), 3);
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-// ---------- Texturen ----------
+// ---------- Texturen (zwischengespeichert: viele Kopien teilen sich eine Textur) ----------
+const _cache = new Map();
+export const memo = (k, f) => { if (!_cache.has(k)) _cache.set(k, f()); return _cache.get(k); };
 export function makeCanvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
 export function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
-export function grayTex(src) {
+export function grayTex(src) { return memo('gray' + src.uuid, () => grayTex0(src)); }
+function grayTex0(src) {
   const img = src.image || src;
   const t = tex(makeCanvas(img.width, img.height, g => { g.filter = 'grayscale(1) brightness(.6) contrast(.85)'; g.drawImage(img, 0, 0); }));
   t.wrapS = src.wrapS ?? t.wrapS; t.wrapT = src.wrapT ?? t.wrapT; if (src.repeat) t.repeat.copy(src.repeat);
   return t;
 }
 export function glowTex(rgb) {
-  return tex(makeCanvas(256, 256, g => {
+  return memo('glow' + rgb, () => tex(makeCanvas(256, 256, g => {
     const r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
     r.addColorStop(0, `rgba(${rgb},.85)`); r.addColorStop(.4, `rgba(${rgb},.3)`); r.addColorStop(1, `rgba(${rgb},0)`);
     g.fillStyle = r; g.fillRect(0, 0, 256, 256);
-  }));
+  })));
 }
-const starTex = () => tex(makeCanvas(128, 128, g => {
+const starTex = () => memo('star', () => tex(makeCanvas(128, 128, g => {
   const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,250,220,1)'); r.addColorStop(.2, 'rgba(255,220,120,.6)'); r.addColorStop(1, 'rgba(255,200,80,0)');
   g.fillStyle = r; g.beginPath();
   for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, l = i % 2 ? 14 : 64; g.lineTo(64 + Math.cos(a) * l, 64 + Math.sin(a) * l); }
   g.fill();
-}));
+})));
 function goldGrad(g, y0, y1) {
   const l = g.createLinearGradient(0, y0, 0, y1);
   l.addColorStop(0, '#fff7c8'); l.addColorStop(.45, '#f5c542'); l.addColorStop(.55, '#d9a12a'); l.addColorStop(1, '#8f5d0e');
@@ -85,7 +88,7 @@ export class Sign extends Prop {
   constructor() {
     const W = .34, H = .22, D = .035; super(W + .03, H + .03, '255,200,90');
     this.body = new THREE.Mesh(new THREE.BoxGeometry(W + .03, H + .03, D), std({ color: 0xc9971f, metalness: .85, roughness: .28 }));
-    this.faceTex = tex(makeCanvas(1024, 662, (g, w, h) => {
+    this.faceTex = memo('signFace', () => tex(makeCanvas(1024, 662, (g, w, h) => {
       g.fillStyle = '#1a0610'; g.fillRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2 + 10; g.save(); g.beginPath(); g.rect(64, 64, w - 128, h - 128); g.clip();
       for (let i = 0; i < 28; i++) { g.fillStyle = i % 2 ? '#d10f4a' : '#ff3d7f'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 900, i * Math.PI / 14, (i + 1) * Math.PI / 14); g.fill(); }
@@ -94,7 +97,7 @@ export class Sign extends Prop {
       g.lineWidth = 14; g.strokeStyle = goldGrad(g, 50, h - 50); g.strokeRect(64, 64, w - 128, h - 128);
       bigText(g, 'BONUS', w / 2, 205, 190, '#ffffff');
       bigText(g, '200 %', w / 2, 440, 300, goldGrad(g, 300, 570));
-    }));
+    })));
     this.face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat({ map: this.faceTex, transparent: false, depthWrite: true }));
     this.face.position.z = D / 2 + .001; this.group.add(this.body, this.face);
     // Glühbirnen rundum
@@ -144,32 +147,32 @@ export class Slot extends Prop {
     const W = .27, H = .25, D = .09; super(W, H + .08, '255,45,138');
     this.bodyMat = std({ color: 0xc8103e, emissive: 0x2a0008 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), this.bodyMat);
-    this.frontTex = tex(makeCanvas(810, 750, (g, w, h) => {
+    this.frontTex = memo('slotFront', () => tex(makeCanvas(810, 750, (g, w, h) => {
       const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#ff3d7f'); l.addColorStop(1, '#a5082f'); g.fillStyle = l; g.fillRect(0, 0, w, h);
       g.lineWidth = 22; g.strokeStyle = goldGrad(g, 0, h); g.strokeRect(11, 11, w - 22, h - 22);
       g.fillStyle = '#16060c'; g.beginPath(); g.roundRect(60, 150, w - 120, 360, 24); g.fill();
       g.lineWidth = 12; g.strokeStyle = goldGrad(g, 150, 510); g.stroke();
       bigText(g, '7 7 7', w / 2, 80, 110, goldGrad(g, 30, 130));
       bigText(g, '∞ LUCKY LOOP', w / 2, 600, 70, '#ffffff'); bigText(g, 'MEGA WIN', w / 2, 690, 54, goldGrad(g, 660, 720));
-    }));
+    })));
     this.front = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: this.frontTex }));
     this.front.position.z = D / 2 + .001;
-    this.headTex = tex(makeCanvas(900, 230, (g, w, h) => {
+    this.headTex = memo('slotHead', () => tex(makeCanvas(900, 230, (g, w, h) => {
       g.fillStyle = '#2a0610'; g.beginPath(); g.roundRect(0, 0, w, h, 40); g.fill();
       g.lineWidth = 14; g.strokeStyle = goldGrad(g, 0, h); g.stroke();
       for (let x = 40; x < w - 20; x += 56) for (const y of [26, h - 26]) { g.fillStyle = '#fff3c4'; g.shadowColor = '#ffd36b'; g.shadowBlur = 16; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); }
       g.shadowBlur = 0; bigText(g, 'JETZT EINZAHLEN', w / 2, h / 2 + 6, 112, goldGrad(g, 60, 170));
-    }));
+    })));
     this.head = new THREE.Mesh(new THREE.PlaneGeometry(W + .03, (W + .03) * 230 / 900), new THREE.MeshBasicMaterial({ map: this.headTex, transparent: true }));
     this.head.position.set(0, H / 2 + .036, D / 2 - .01);
     const headBox = new THREE.Mesh(new THREE.BoxGeometry(W + .02, .07, D * .8), this.bodyMat); headBox.position.set(0, H / 2 + .035, -.01);
     this.group.add(body, headBox, this.front, this.head);
     // Walzen
-    const strip = stripCanvas(); this.reels = [];
-    const rw = (W - .07) / 3 * .92, rh = rw * 1.55, shade = tex(makeCanvas(64, 256, (g, w, h) => {
+    const strip = memo('strip', stripCanvas); this.reels = [];
+    const rw = (W - .07) / 3 * .92, rh = rw * 1.55, shade = memo('shade', () => tex(makeCanvas(64, 256, (g, w, h) => {
       const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, 'rgba(0,0,0,.85)'); l.addColorStop(.28, 'rgba(0,0,0,0)'); l.addColorStop(.5, 'rgba(255,255,255,.12)'); l.addColorStop(.72, 'rgba(0,0,0,0)'); l.addColorStop(1, 'rgba(0,0,0,.85)');
       g.fillStyle = l; g.fillRect(0, 0, w, h);
-    }));
+    })));
     for (let r = 0; r < 3; r++) {
       const t = tex(strip); t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, VIS / N);
       const reel = new THREE.Mesh(new THREE.PlaneGeometry(rw, rh), new THREE.MeshBasicMaterial({ map: t }));
@@ -234,13 +237,13 @@ function neonCanvas(on) {
 export class Neon extends Prop {
   constructor() {
     const W = .42, H = W * 360 / 1024; super(W, H, '255,45,138');
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.05, H * 1.12), mat({ map: tex(makeCanvas(1024, 400, (g, w, h) => {
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.05, H * 1.12), mat({ map: memo('neonBack', () => tex(makeCanvas(1024, 400, (g, w, h) => {
       g.fillStyle = 'rgba(12,4,9,.78)'; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 36); g.fill();
       g.lineWidth = 6; g.strokeStyle = 'rgba(255,255,255,.22)'; g.stroke();
       for (const [x, y] of [[40, 40], [w - 40, 40], [40, h - 40], [w - 40, h - 40]]) { g.fillStyle = '#b9b2b5'; g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill(); }
-    })) }));
+    }))) }));
     back.position.z = -.004;
-    this.texOn = tex(neonCanvas(true)); this.texOff = tex(neonCanvas(false));
+    this.texOn = memo('neonOn', () => tex(neonCanvas(true))); this.texOff = memo('neonOff', () => tex(neonCanvas(false)));
     this.tube = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat({ map: this.texOn, blending: THREE.AdditiveBlending })); this.tube.renderOrder = 4;
     this.group.add(back, this.tube);
   }
@@ -257,7 +260,7 @@ export class Neon extends Prop {
 export class Chip extends Prop {
   constructor() {
     const R = .11, Hc = .02; super(R * 2, R * 2, '255,200,90');
-    this.faceTex = tex(makeCanvas(512, 512, g => {
+    this.faceTex = memo('chipFace', () => tex(makeCanvas(512, 512, g => {
       g.translate(256, 256); g.fillStyle = '#e3125f'; g.beginPath(); g.arc(0, 0, 256, 0, 7); g.fill();
       for (let i = 0; i < 8; i++) { g.save(); g.rotate(i * Math.PI / 4); g.fillStyle = '#fff'; g.fillRect(-34, -254, 68, 62); g.restore(); }
       g.setLineDash([14, 10]); g.lineWidth = 6; g.strokeStyle = '#fff'; g.beginPath(); g.arc(0, 0, 182, 0, 7); g.stroke(); g.setLineDash([]);
@@ -265,9 +268,9 @@ export class Chip extends Prop {
       bigText(g, '∞', 0, -92, 70, goldGrad(g, -120, -60), '#2a0610', 5);
       bigText(g, 'LIMITED', 0, -6, 92, goldGrad(g, -50, 40), '#2a0610', 7);
       bigText(g, 'TIME ONLY!', 0, 82, 54, '#ffffff', '#2a0610', 5);
-    }));
+    })));
     this.faceTex.center.set(.5, .5); this.faceTex.rotation = Math.PI / 2;
-    this.sideTex = tex(makeCanvas(512, 32, (g, w, h) => { for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#e3125f'; g.fillRect(i * w / 16, 0, w / 16, h); } }));
+    this.sideTex = memo('chipSide', () => tex(makeCanvas(512, 32, (g, w, h) => { for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#e3125f'; g.fillRect(i * w / 16, 0, w / 16, h); } })));
     this.mats = [this.sideTex, this.faceTex, this.faceTex].map(m => std({ map: m, emissiveMap: m, emissive: 0xffffff, emissiveIntensity: .45, metalness: .1, roughness: .4 }));
     this.chip = new THREE.Mesh(new THREE.CylinderGeometry(R, R, Hc, 72, 1), this.mats);
     this.chip.rotation.x = Math.PI / 2; this.spinner = new THREE.Group(); this.spinner.add(this.chip); this.group.add(this.spinner);

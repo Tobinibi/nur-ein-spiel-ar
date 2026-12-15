@@ -1,16 +1,13 @@
-// NUR EIN SPIEL? – Motiv 3 · WebAR-Prototyp
-// Bild-Tracking aufs Plakat (MindAR + three.js). Storyboard ca. 15 s:
-// 0–1 s Sticker lösen sich · 1–7 s Gewinnregen · 7–9 s Kipp-Moment · 9–12 s Mahnungen fallen · 12–15 s Auflösung.
-// ?demo=1 spielt alles ohne Kamera über dem Plakat ab (Test, Stills, Bildschirmaufnahme).
+// NUR EIN SPIEL? – Motiv 3 · WebAR-Prototyp (360°)
+// Der QR-Code auf dem Plakat führt hierher. Nach dem Tipp öffnet sich das Kamerabild, und rund um dich bricht
+// ein Casino-Sturm los: Automaten, Leuchtschilder, Neon, Chips, Geld. Umsehen per Bewegungssensor (iPhone + Android).
+// Storyboard ca. 15 s: 0–1 s alles taucht auf · 1–7 s Gewinnrausch · 7–9 s Kipp-Moment · 9–12 s alles fällt, Mahnungen · 12–15 s Auflösung.
+// ?demo=1 ohne Kamera: dunkler Raum, der Blick dreht sich langsam (ziehen zum Umsehen) – für Tests und Bildschirmaufnahmen.
 import * as THREE from 'three';
-import { PROPS, addLights, SPINS, JACKPOTS, NEON_DIE } from './props.js';
+import { PROPS, addLights, SPINS, JACKPOTS, NEON_DIE, PINK, GOLD, makeCanvas, tex } from './props.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
-const H = 841 / 594;                                   // Plakat: Breite = 1 Einheit (MindAR-Konvention)
-const mm = (x, y, z = 0) => new THREE.Vector3(x / 594 - 0.5, H / 2 - y / 594, z);
-const SCREEN = mm(296, 360);                           // Mitte des Laptop-Screens auf dem Plakat
 const END_AT = 12, DUR = 15;
-const PINK = '#ff2d8a', GOLD = '#f5c542';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -19,10 +16,9 @@ const back = v => { const x = clamp(v) - 1; return 1 + 2.70158 * x * x * x + 1.7
 const lerp = (a, b, k) => a + (b - a) * k;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const deg = THREE.MathUtils.degToRad;
 
 // ---------- Texturen ----------
-function makeCanvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
-function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 
 const T = {
   seven: () => tex(makeCanvas(256, 320, (g, w, h) => {
@@ -64,24 +60,6 @@ const T = {
     g.fillStyle = r; g.fillRect(0, 0, 256, 256);
   })),
 };
-const MAHNUNGEN = ['LETZTE MAHNUNG', 'KONTO ÜBERZOGEN', 'ZAHLUNGSERINNERUNG', 'INKASSO', 'RÜCKLASTSCHRIFT'];
-const NEON = [['JACKPOT!', PINK], ['WIN', GOLD], ['777', PINK], ['BONUS', GOLD], ['MEGA WIN', PINK]];
-
-function grayTexture(img) {
-  return tex(makeCanvas(img.width, img.height, g => { g.filter = 'grayscale(1) brightness(.62) contrast(.9)'; g.drawImage(img, 0, 0); }));
-}
-
-// Sticker vom Plakat (Mitte/Größe/Drehung wie im InDesign-Layout, mm). prop = Casino-Objekt aus props.js,
-// to = wohin es fliegt (mm + Tiefe), grow = wie viel größer es wird. Pose = Drehung wie im Plakat-Render.
-const STICKERS = [
-  { prop: 'sign', x: 112, y: 342, w: 212, h: 156, rot: 5, to: [70, 300, .44], grow: 1.75, droop: -.5, pose: [-.12, .38, .1] },
-  { prop: 'slot', x: 497, y: 262, w: 172, h: 191, rot: -4, to: [515, 215, .5], grow: 1.6, droop: .45, pose: [.14, -.34, -.06] },
-  { prop: 'chip', x: 512, y: 418, w: 150, h: 152, rot: 0, to: [535, 445, .38], grow: 1.8, droop: -.4, pose: [.5, .45, -.25] },
-  { prop: 'neon', x: 152, y: 612, w: 252, h: 118, rot: 3, to: [150, 575, .3], grow: 1.55, droop: .5, pose: [-.1, .3, .05] },
-  { src: 'sale', x: 418, y: 332, w: 48, h: 48, rot: -10, depth: .14, droop: .6 },
-  { src: 'lucky', x: 300, y: 288, w: 77, h: 14.3, rot: -6, depth: .09, droop: -.3 },
-];
-
 // ---------- Ton (WebAudio, synthetisiert – keine Lizenzfragen) ----------
 class Sound {
   init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); return this.ctx.resume(); }
@@ -135,47 +113,52 @@ class Sound {
   }
 }
 
-// ---------- Show ----------
-class Show {
+const MAHNUNGEN = ['LETZTE MAHNUNG', 'KONTO ÜBERZOGEN', 'ZAHLUNGSERINNERUNG', 'INKASSO', 'RÜCKLASTSCHRIFT'];
+const NEON = [['JACKPOT!', PINK], ['WIN', GOLD], ['777', PINK], ['BONUS', GOLD], ['MEGA WIN', PINK]];
+
+// Wo was steht: Winkel in Grad (0 = Blickrichtung beim Start, positiv = rechts), Abstand und Höhe in Metern, Größe
+const LAYOUT = [
+  { prop: 'slot', az: 0, d: 2.3, y: -.2, s: 2.6 },
+  { prop: 'sign', az: -50, d: 2.5, y: .45, s: 2.3 },
+  { prop: 'neon', az: 48, d: 2.6, y: .55, s: 2.4 },
+  { prop: 'slot', az: 115, d: 2.6, y: -.15, s: 2.6 },
+  { prop: 'sign', az: 172, d: 2.8, y: .5, s: 2.5 },
+  { prop: 'slot', az: 238, d: 2.5, y: -.2, s: 2.6 },
+  { prop: 'neon', az: 290, d: 2.4, y: -.3, s: 2.2 },
+  { prop: 'neon', az: 140, d: 3.0, y: 1.15, s: 2.6 },
+  { prop: 'sign', az: 330, d: 3.2, y: 1.2, s: 2.0 },
+];
+const CHIPS = 16, RAIN = 110;
+const onRing = (az, d, y) => new THREE.Vector3(Math.sin(deg(az)) * d, y, -Math.cos(deg(az)) * d);
+
+// ---------- Welt ----------
+class World {
   constructor(root, sound) {
     this.root = root; this.sound = sound; this.t = -1; this.ended = false;
-    this.glow = new THREE.Mesh(new THREE.PlaneGeometry(1.25, .95),
-      new THREE.MeshBasicMaterial({ map: T.glow(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
-    this.glow.position.copy(SCREEN).setZ(.01); root.add(this.glow);
-    this.stickers = []; this.parts = [];
     this.texSeven = T.seven(); this.texCoin = T.coin(); this.texBill = T.billFront();
     this.texNeon = NEON.map(([s, col]) => T.neon(s, col));
   }
   async load() {
     await document.fonts.load('100px Anton');
-    addLights(this.root); this.props = []; this.burst = [];
-    const loader = new THREE.TextureLoader();
-    for (const s of STICKERS.filter(s => s.prop)) {
-      const p = new PROPS[s.prop](); p.reset?.(); this.root.add(p.group);
-      const s0 = (s.w / 594) / (p.width * 1.1);
-      p.userData = { ...s, base: mm(s.x, s.y, .01), to: mm(s.to[0], s.to[1], s.to[2]), s0, s1: s0 * s.grow, r0: THREE.MathUtils.degToRad(s.rot) };
-      const scar = new THREE.Mesh(new THREE.PlaneGeometry(s.w / 594 * .9, s.h / 594 * .85),
-        new THREE.MeshBasicMaterial({ color: 0x0b0508, transparent: true, opacity: 0, depthWrite: false }));
-      scar.position.copy(mm(s.x, s.y, .0015)); scar.rotation.z = p.userData.r0; this.root.add(scar); p.userData.scar = scar;
-      this.props.push(p);
-    }
-    for (let i = 0; i < 36; i++) {                      // Münzregen aus dem Automaten (Jackpot)
-      const c = new THREE.Mesh(new THREE.PlaneGeometry(.075, .075), new THREE.MeshBasicMaterial({ map: this.texCoin, transparent: true, depthWrite: false }));
-      c.userData = { j: JACKPOTS[i % 2], v: new THREE.Vector3(rnd(-.55, .55), rnd(.5, 1.05), rnd(.15, .6)), spin: rnd(4, 9) };
+    addLights(this.root);
+    this.props = LAYOUT.map((L, i) => {
+      const p = new PROPS[L.prop](); p.reset?.(); this.root.add(p.group);
+      p.userData = { ...L, home: onRing(L.az, L.d, L.y), delay: i * .07, sway: rnd(0, 6) }; return p;
+    });
+    this.chips = Array.from({ length: CHIPS }, () => {
+      const p = new PROPS.chip(); p.reset?.(); p.sparks.forEach(s => s.visible = false); this.root.add(p.group);
+      p.userData = { a0: rnd(0, Math.PI * 2), r: rnd(1.2, 2.3), y: rnd(-.8, 1.2), w: rnd(.25, .6) * (Math.random() < .5 ? -1 : 1),
+        s: rnd(1.3, 1.9), delay: rnd(.3, .9), tilt: rnd(-.6, .6), ph: rnd(0, 6), fall: rnd(.9, 1.5) };
+      return p;
+    });
+    const slots = this.props.filter(p => p.userData.prop === 'slot');
+    this.burst = [];
+    for (const sl of slots) for (let i = 0; i < 28; i++) {
+      const c = new THREE.Mesh(new THREE.PlaneGeometry(.15, .15), new THREE.MeshBasicMaterial({ map: this.texCoin, transparent: true, depthWrite: false }));
+      c.userData = { slot: sl, j: JACKPOTS[i % 2], v: new THREE.Vector3(rnd(-.9, .9), rnd(1.3, 2.4), rnd(.3, 1.1)), spin: rnd(4, 9) };
       c.visible = false; c.renderOrder = 4; this.root.add(c); this.burst.push(c);
     }
-    for (const s of STICKERS.filter(s => s.src)) {
-      const map = await loader.loadAsync(`assets/${s.src}.png`); map.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w / 594, s.h / 594),
-        new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-      m.userData = { ...s, map, gray: grayTexture(map.image), base: mm(s.x, s.y, .003), r0: THREE.MathUtils.degToRad(s.rot) };
-      m.renderOrder = 2; this.root.add(m); this.stickers.push(m);
-      // Abdruck auf dem Plakat: dort, wo der Sticker abgezogen wurde
-      const scar = new THREE.Mesh(new THREE.PlaneGeometry(s.w / 594 * 1.02, s.h / 594 * 1.06),
-        new THREE.MeshBasicMaterial({ color: 0x0b0508, transparent: true, opacity: 0, depthWrite: false }));
-      scar.position.copy(m.userData.base).setZ(.0015); scar.rotation.z = m.userData.r0; this.root.add(scar); m.userData.scar = scar;
-    }
-    for (let i = 0; i < 72; i++) this.parts.push(this.makePart(i));
+    this.parts = Array.from({ length: RAIN }, (_, i) => this.makePart(i));
     this.reset();
   }
   makePart(i) {
@@ -184,12 +167,12 @@ class Show {
     let obj;
     if (kind === 'bill') {
       obj = new THREE.Group();
-      const geo = new THREE.PlaneGeometry(.26, .12);
+      const geo = new THREE.PlaneGeometry(.42, .2);
       const front = new THREE.Mesh(geo, mat(this.texBill));
-      const back = new THREE.Mesh(geo, mat(T.billBack(pick(MAHNUNGEN)))); back.rotation.y = Math.PI;
-      obj.add(front, back); obj.userData.mats = [front.material, back.material];
+      const backside = new THREE.Mesh(geo, mat(T.billBack(pick(MAHNUNGEN)))); backside.rotation.y = Math.PI;
+      obj.add(front, backside); obj.userData.mats = [front.material, backside.material];
     } else {
-      const size = kind === 'seven' ? [.12, .15] : kind === 'coin' ? [.09, .09] : [.36, .11];
+      const size = kind === 'seven' ? [.22, .28] : kind === 'coin' ? [.16, .16] : [.62, .19];
       const map = kind === 'seven' ? this.texSeven : kind === 'coin' ? this.texCoin : pick(this.texNeon);
       obj = new THREE.Mesh(new THREE.PlaneGeometry(...size), mat(map));
       if (kind !== 'coin') obj.material.blending = THREE.AdditiveBlending;
@@ -201,135 +184,142 @@ class Show {
   reset() {
     for (const p of this.parts) {
       Object.assign(p.userData, {
-        ts: rnd(1, 5.6), a0: rnd(0, Math.PI * 2), R: rnd(.35, 1.1), zT: rnd(.15, .85), w: rnd(.6, 1.4) * (Math.random() < .5 ? -1 : 1),
+        ts: rnd(.8, 5.5), a0: rnd(0, Math.PI * 2), R: rnd(1, 3.2), y0: rnd(-1, 1.6), w: rnd(.3, .9) * (Math.random() < .5 ? -1 : 1),
         flip: rnd(7, 8.6), kill: rnd(7.2, 9), spin: rnd(-2, 2), fallAt: null,
       });
       p.visible = false; p.rotation.set(0, 0, 0); p.userData.mats.forEach(m => m.opacity = 1);
     }
-    for (const p of this.props || []) { p.reset?.(); p.group.visible = false; p.userData.scar.material.opacity = 0; }
-    for (const s of this.stickers) { s.material.map = s.userData.map; s.material.opacity = 1; s.userData.scar.material.opacity = 0; s.position.copy(s.userData.base); s.rotation.set(0, 0, s.userData.r0); s.scale.setScalar(1); }
-    this.glow.material.opacity = 0;
+    for (const p of [...this.props, ...this.chips]) { p.reset?.(); p.group.visible = false; }
+    $('dim').classList.remove('on');
   }
   start() { this.reset(); this.t = 0; this.ended = false; $('end').classList.add('hidden'); this.sound.start(); }
   get done() { return this.t >= DUR; }
   update(dt) {
     if (this.t < 0) return;
     const t = (this.t += dt);
-    // Glow
-    const gm = this.glow.material;
-    gm.opacity = t < 1 ? .6 * t : t < 7 ? .6 + .25 * Math.sin(t * 9) : t < 9 ? (Math.random() < .45 ? 0 : .5 * (9 - t) / 2) : 0;
-    // Sticker
-    for (const [i, s] of this.stickers.entries()) {
-      const u = s.userData, e = ease(t / 1.2);
-      const out = u.base.clone().sub(SCREEN).multiplyScalar(.06 * e);
-      u.scar.material.opacity = .88 * clamp(t / .6);
-      s.position.copy(u.base).add(out); s.position.z = .003 + u.depth * e;
-      s.scale.setScalar(1 + .18 * e);
-      if (t > 1 && t < 9) s.position.y += Math.sin(t * 2 + i) * .008;
-      if (t >= 7 && t < 9) s.material.opacity = Math.random() < .3 ? .35 : 1;
-      if (t >= 9) {
-        if (s.material.map !== u.gray) { s.material.map = u.gray; s.material.needsUpdate = true; }
-        const k = clamp((t - 9) / 3);
-        s.rotation.z = u.r0 + u.droop * ease(k); s.position.y -= .14 * k * k;
-        s.material.opacity = t < END_AT ? 1 - .45 * k : clamp(.55 - (t - END_AT) * .2, .15);
-      }
-    }
-    // Casino-Objekte: springen aus dem Plakat, werden groß, spielen – und sterben im Kipp-Moment
-    for (const [i, p] of this.props.entries()) {
-      const u = p.userData, g = p.group; u.scar.material.opacity = .85 * clamp((t - .3) / .5);
-      g.visible = t >= .3; if (!g.visible) continue;
-      const e = ease((t - .3) / 1.3), sc = lerp(u.s0, u.s1, back((t - .3) / 1.2));
-      g.scale.setScalar(Math.max(.001, sc)); g.position.lerpVectors(u.base, u.to, e);
-      const sway = Math.sin(t * .9 + i * 1.7) * .14;
-      g.rotation.set(lerp(u.pose[0], 0, e), lerp(u.pose[1], sway, e), u.r0 + lerp(u.pose[2], 0, e));
-      if (t > 1.6 && t < 9) g.position.y += Math.sin(t * 1.8 + i) * .012;
-      if (t >= 9) { const k = clamp((t - 9) / 3); g.position.y -= .22 * k * k; g.rotation.z += u.droop * ease(k); g.rotation.x += .55 * ease(k); }
+    // Große Objekte: fliegen aus der Ferne heran, drehen sich zu dir, spielen – und stürzen ab
+    for (const p of this.props) {
+      const u = p.userData, g = p.group, a = t - u.delay;
+      g.visible = a > 0; if (!g.visible) continue;
+      g.scale.setScalar(Math.max(.001, u.s * back(a / .9)));
+      g.position.copy(u.home).multiplyScalar(lerp(3, 1, ease(a / 1.1)));
+      if (t < 9) g.position.y += Math.sin(t * 1.6 + u.sway) * .04;
+      g.lookAt(0, g.position.y, 0); g.rotateY(Math.sin(t * .8 + u.sway) * .18);
+      if (t >= 9) { const k = clamp((t - 9) / 3); g.position.y -= 1.8 * k * k; g.rotateZ((u.sway > 3 ? 1 : -1) * .6 * ease(k)); g.rotateX(.7 * ease(k)); }
       p.update(t, dt);
     }
-    const slot = this.props.find(p => p.userData.prop === 'slot');
+    // Chips kreisen um dich
+    for (const p of this.chips) {
+      const u = p.userData, g = p.group, a = t - u.delay;
+      g.visible = a > 0; if (!g.visible) continue;
+      const ang = u.a0 + u.w * t * (t < 7 ? 1 : 1 - .5 * clamp((t - 7) / 2));
+      g.scale.setScalar(Math.max(.001, u.s * back(a / .7)));
+      g.position.set(Math.sin(ang) * u.r, u.y + Math.sin(t * 1.3 + u.ph) * .1, -Math.cos(ang) * u.r);
+      if (t >= 9) { const k = t - 9; g.position.y -= u.fall * k * k; }
+      g.lookAt(0, g.position.y, 0); g.rotateX(u.tilt);
+      p.update(t, dt);
+    }
+    // Jackpot: jeder Automat spuckt Münzen
     for (const c of this.burst) {
       const u = c.userData, a = t - u.j; c.visible = a > 0 && a < 1.8; if (!c.visible) continue;
-      const o = slot.userData.to;
-      c.position.set(o.x + u.v.x * a, o.y + .12 + u.v.y * a - 1.1 * a * a, o.z + .06 + u.v.z * a); c.rotation.z = a * u.spin;
-      c.material.opacity = clamp(2 * (1.8 - a));
+      const sp = u.slot.group.position, inward = sp.clone().setY(0).normalize().multiplyScalar(-1);
+      const side = new THREE.Vector3(-inward.z, 0, inward.x);
+      c.position.copy(sp).addScaledVector(inward, .3 + u.v.z * a).addScaledVector(side, u.v.x * a);
+      c.position.y = sp.y + .4 + u.v.y * a - 3 * a * a;
+      c.lookAt(0, c.position.y, 0); c.rotateZ(a * u.spin); c.material.opacity = clamp(2 * (1.8 - a));
     }
-    // Gewinnregen
+    // Gewinnregen rundum
     for (const p of this.parts) {
       const u = p.userData; if (t < u.ts) { p.visible = false; continue; }
       p.visible = true; const a = t - u.ts, g = ease(a / .9);
-      if (u.fallAt) {                                   // Mahnungen fallen
-        const f = t - 9; p.position.y = u.fallAt.y - .32 * f * f; p.position.x = u.fallAt.x + Math.sin(f * 2 + u.a0) * .05;
-        p.rotation.z += u.spin * dt * .6; p.rotation.x = Math.sin(f * 3 + u.a0) * .5;
-        const op = t < END_AT ? 1 : clamp(1 - (t - END_AT));
-        u.mats.forEach(m => m.opacity = op); continue;
+      if (u.fallAt) {                                   // Mahnungen sinken zu Boden
+        const f = t - 9; p.position.set(u.fallAt.x + Math.sin(f * 2 + u.a0) * .12, u.fallAt.y - .45 * f * f, u.fallAt.z);
+        p.lookAt(0, p.position.y, 0); p.rotateY(Math.PI); p.rotateZ(Math.sin(f * 1.5 + u.a0) * .5); p.rotateX(Math.sin(f * 3 + u.a0) * .4);
+        const op = t < END_AT ? 1 : clamp(1 - (t - END_AT)); u.mats.forEach(m => m.opacity = op); continue;
       }
-      const ang = u.a0 + u.w * a, r = u.R * g;
-      p.position.set(SCREEN.x + Math.cos(ang) * r, SCREEN.y + Math.sin(ang) * r * .8 + Math.sin(a * 3) * .02, .02 + u.zT * g);
+      const ang = u.a0 + u.w * a, r = u.R * lerp(2.5, 1, g);
+      p.position.set(Math.sin(ang) * r, u.y0 + Math.sin(a * 2 + u.a0) * .08, -Math.cos(ang) * r);
+      p.lookAt(0, p.position.y, 0);
       if (u.kind === 'bill') {
-        p.rotation.z = ang * .25;
-        p.rotation.y = t < u.flip ? Math.sin(a * 2.2) * .7 : Math.PI * ease((t - u.flip) / .5);   // Schein dreht sich → Mahnung
+        p.rotateZ(Math.sin(a + u.a0) * .4);
+        p.rotateY(t < u.flip ? Math.sin(a * 2.2) * .7 : Math.PI * ease((t - u.flip) / .5));   // Schein dreht sich → Mahnung
         if (t >= 9) u.fallAt = p.position.clone();
       } else {
-        p.rotation.z = u.kind === 'coin' ? a * 4 : Math.sin(a * 2) * .3;
-        const op = t < 7 ? 1 : t < u.kill ? (Math.random() < .5 ? .15 : 1) : 0;    // Neon flackert aus, eins nach dem anderen
+        p.rotateZ(u.kind === 'coin' ? a * 4 : Math.sin(a * 2) * .3);
+        const op = t < 7 ? 1 : t < u.kill ? (Math.random() < .5 ? .15 : 1) : 0;    // flackert aus, eins nach dem anderen
         u.mats.forEach(m => m.opacity = op);
       }
     }
+    if (t >= 9) $('dim').classList.add('on');
     if (t >= END_AT && !this.ended) { this.ended = true; $('end').classList.remove('hidden'); }
   }
 }
 
-// ---------- Start ----------
-const sound = new Sound();
-let show, renderer, scene, camera, clock = new THREE.Clock(), demoCam = false;
-
-async function setupDemo() {
-  renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
-  renderer.outputColorSpace = THREE.SRGBColorSpace; $('stage').appendChild(renderer.domElement);
-  scene = new THREE.Scene(); scene.background = new THREE.Color('#141014');
-  camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, .01, 50);
-  const posterTex = await new THREE.TextureLoader().loadAsync('assets/target.jpg'); posterTex.colorSpace = THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, H), new THREE.MeshBasicMaterial({ map: posterTex })));
-  const root = new THREE.Group(); scene.add(root);
-  show = new Show(root, sound); await show.load();
-  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-  demoCam = true;
+// ---------- Blick: Bewegungssensor, sonst Ziehen ----------
+const look = { yaw: 0, pitch: 0, o: null, a0: null, drag: null, lastDrag: -9 };
+const _e = new THREE.Euler(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(-Math.sqrt(.5), 0, 0, Math.sqrt(.5)), _z = new THREE.Vector3(0, 0, 1);
+addEventListener('deviceorientation', e => { if (e.alpha != null) look.o = e; });
+function applyLook(cam, dt) {
+  const e = look.o;
+  if (e && !DEMO) {
+    if (look.a0 === null) look.a0 = e.alpha;
+    const orient = deg(screen.orientation?.angle ?? window.orientation ?? 0);
+    _e.set(deg(e.beta), deg(e.alpha - look.a0), -deg(e.gamma), 'YXZ');
+    cam.quaternion.setFromEuler(_e).multiply(_q1).multiply(_q0.setFromAxisAngle(_z, -orient));
+    if (look.yaw) cam.quaternion.premultiply(_q0.setFromAxisAngle(new THREE.Vector3(0, 1, 0), look.yaw));
+    return;
+  }
+  if (DEMO && performance.now() / 1000 - look.lastDrag > 2.5) look.yaw -= dt * .22;
+  cam.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
+}
+function enableDrag(el) {
+  el.addEventListener('pointerdown', e => { look.drag = [e.clientX, e.clientY]; });
+  addEventListener('pointerup', () => look.drag = null);
+  addEventListener('pointermove', e => {
+    if (!look.drag) return;
+    look.yaw += (e.clientX - look.drag[0]) * .005;
+    if (!look.o || DEMO) look.pitch = clamp(look.pitch + (e.clientY - look.drag[1]) * .004, -1.2, 1.2);
+    look.drag = [e.clientX, e.clientY]; look.lastDrag = performance.now() / 1000;
+  });
 }
 
-async function setupAR() {
-  const { MindARThree } = await import('mindar-image-three');
-  const mind = new MindARThree({ container: $('stage'), imageTargetSrc: 'assets/target.mind', uiScanning: 'no', uiLoading: 'no', uiError: 'no', filterMinCF: .0001, filterBeta: .001 });
-  ({ renderer, scene, camera } = mind);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  const anchor = mind.addAnchor(0), content = new THREE.Group(); anchor.group.add(content);
-  show = new Show(content, sound); await show.load();
-  let found = false;
-  anchor.onTargetFound = () => { found = true; $('scan').classList.add('hidden'); if (show.t < 0 || show.done) show.start(); };
-  anchor.onTargetLost = () => { if (!show.ended) $('scan').classList.remove('hidden'); };
-  await mind.start();
-  $('scan').classList.remove('hidden');
-  setTimeout(() => {                                    // Fallback: kein Plakat erkannt → frei im Kamerabild
-    if (found) return;
-    scene.add(camera); camera.add(content); content.position.set(0, -.1, -2.3);
-    $('scan').classList.add('hidden'); show.start();
-  }, 8000);
+// ---------- Start ----------
+const sound = new Sound();
+let world, renderer, scene, camera, clock = new THREE.Clock();
+
+async function startCamera() {
+  if (DEMO) return false;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    const v = $('cam'); v.srcObject = stream; await v.play(); return true;
+  } catch (e) { console.warn('Kamera nicht verfügbar', e); return false; }
 }
 
 $('go').addEventListener('click', async () => {
+  // Erlaubnis für Bewegungssensor (iPhone) und Ton muss direkt im Tipp angefragt werden
+  const motion = window.DeviceOrientationEvent?.requestPermission ? DeviceOrientationEvent.requestPermission().catch(() => 'denied') : Promise.resolve('granted');
+  const audio = sound.init();
   $('go').disabled = true; $('go').textContent = 'WIRD FREIGESCHALTET …';
-  await sound.init();
-  try { DEMO ? await setupDemo() : await setupAR(); }
-  catch (e) { $('go').textContent = 'Kamera nicht verfügbar'; console.error(e); return; }
+  const [, , cam] = await Promise.all([motion, audio, startCamera()]);
+  document.body.classList.toggle('nocam', !cam);
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace; $('stage').appendChild(renderer.domElement);
+  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, .05, 60);
+  const root = new THREE.Group(); scene.add(root);
+  world = new World(root, sound); await world.load();
+  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+  enableDrag(renderer.domElement);
   $('start').classList.add('hidden');
-  if (DEMO) show.start();
+  $('scan').textContent = look.o && !DEMO ? 'Schau dich um!' : 'Wischen zum Umsehen';
+  $('scan').classList.remove('hidden'); setTimeout(() => $('scan').classList.add('hidden'), 3500);
+  world.start();
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), .05);
-    if (demoCam) { const k = performance.now() / 1000; camera.position.set(Math.sin(k * .35) * .55, Math.cos(k * .27) * .15, 2.1); camera.lookAt(0, 0, .1); }
-    show.update(dt); renderer.render(scene, camera);
+    applyLook(camera, dt); world.update(dt); renderer.render(scene, camera);
   });
 });
-$('again').addEventListener('click', () => show.start());
+$('again').addEventListener('click', () => world.start());
 
-// Für Stills/Tests: window.NES.seek(Sekunden)
-window.NES = { seek: s => { if (show) { show.start(); show.update(s); } } };
+// Für Stills/Tests: window.NES.seek(Sekunden), window.NES.look(yawGrad)
+window.NES = { seek: s => { if (world) { world.start(); world.update(s); } }, look: d => { look.yaw = -deg(d); look.lastDrag = performance.now() / 1000; } };
