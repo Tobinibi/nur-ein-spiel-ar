@@ -3,6 +3,7 @@
 // 0–1 s Sticker lösen sich · 1–7 s Gewinnregen · 7–9 s Kipp-Moment · 9–12 s Mahnungen fallen · 12–15 s Auflösung.
 // ?demo=1 spielt alles ohne Kamera über dem Plakat ab (Test, Stills, Bildschirmaufnahme).
 import * as THREE from 'three';
+import { PROPS, addLights, SPINS, JACKPOTS, NEON_DIE } from './props.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const H = 841 / 594;                                   // Plakat: Breite = 1 Einheit (MindAR-Konvention)
@@ -14,6 +15,8 @@ const PINK = '#ff2d8a', GOLD = '#f5c542';
 const $ = id => document.getElementById(id);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = v => 1 - Math.pow(1 - clamp(v), 3);
+const back = v => { const x = clamp(v) - 1; return 1 + 2.70158 * x * x * x + 1.70158 * x * x; };
+const lerp = (a, b, k) => a + (b - a) * k;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
@@ -68,13 +71,14 @@ function grayTexture(img) {
   return tex(makeCanvas(img.width, img.height, g => { g.filter = 'grayscale(1) brightness(.62) contrast(.9)'; g.drawImage(img, 0, 0); }));
 }
 
-// Sticker vom Plakat: Position/Größe/Drehung wie im InDesign-Layout (mm), Tiefe = wie weit er nach vorn kommt
+// Sticker vom Plakat (Mitte/Größe/Drehung wie im InDesign-Layout, mm). prop = Casino-Objekt aus props.js,
+// to = wohin es fliegt (mm + Tiefe), grow = wie viel größer es wird. Pose = Drehung wie im Plakat-Render.
 const STICKERS = [
-  { src: 'bonus', x: 68, y: 322, w: 143.75, h: 87.5, rot: -15, depth: .34, droop: -.5 },
-  { src: 'jetzt', x: 495, y: 238, w: 240, h: 38.4, rot: 11, depth: .30, droop: .45 },
-  { src: 'limited', x: 500, y: 402, w: 231, h: 31.5, rot: -9, depth: .26, droop: -.4 },
-  { src: 'heute', x: 118, y: 418, w: 240, h: 28, rot: 6, depth: .22, droop: .5 },
-  { src: 'sale', x: 200, y: 298, w: 48, h: 48, rot: -10, depth: .14, droop: .6 },
+  { prop: 'sign', x: 112, y: 342, w: 212, h: 156, rot: 5, to: [70, 300, .44], grow: 1.75, droop: -.5, pose: [-.12, .38, .1] },
+  { prop: 'slot', x: 497, y: 262, w: 172, h: 191, rot: -4, to: [515, 215, .5], grow: 1.6, droop: .45, pose: [.14, -.34, -.06] },
+  { prop: 'chip', x: 512, y: 418, w: 150, h: 152, rot: 0, to: [535, 445, .38], grow: 1.8, droop: -.4, pose: [.5, .45, -.25] },
+  { prop: 'neon', x: 152, y: 612, w: 252, h: 118, rot: 3, to: [150, 575, .3], grow: 1.55, droop: .5, pose: [-.1, .3, .05] },
+  { src: 'sale', x: 418, y: 332, w: 48, h: 48, rot: -10, depth: .14, droop: .6 },
   { src: 'lucky', x: 300, y: 288, w: 77, h: 14.3, rot: -6, depth: .09, droop: -.3 },
 ];
 
@@ -105,6 +109,22 @@ class Sound {
     const dl = c.createDelay(1), fb = c.createGain(), wet = c.createGain();
     dl.delayTime.value = .34; fb.gain.value = .55; wet.gain.value = .8; dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(master);
     tone('sine', 3300, t0 + 7.45, .09, .5, dl); tone('sine', 3300, t0 + 7.45, .09, .5, master);
+    // Slot: Hebel, rattern, Walzen-Stopps (der letzte Dreh läuft in der Stille → MAHNUNG)
+    const nb = c.createBuffer(1, c.sampleRate * .05, c.sampleRate), nd = nb.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nd.length);
+    const click = (at, peak, f, dest) => { const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = nb; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 1.5; s.connect(bp); bp.connect(g); g.connect(dest); g.gain.value = peak; s.start(at); };
+    for (const S of SPINS) {
+      const dest = S.start < 7 ? music : master, end = S.stops[2];
+      click(t0 + S.start - .3, .5, 900, dest);
+      for (let t = S.start; t < end; t += .045 + .1 * clamp((t - S.start) / (end - S.start)) ** 2) click(t0 + t, .16, 2600, dest);
+      S.stops.forEach(st => { click(t0 + st, .45, 700, dest); tone('sine', 140, t0 + st, .12, .18, dest); });
+    }
+    JACKPOTS.forEach(j => [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => tone('square', f, t0 + j + .05 + i * .06, .05, .25)));
+    tone('sine', 98, t0 + SPINS[2].stops[2], .12, 1.8, master); tone('sine', 104, t0 + SPINS[2].stops[2], .1, 1.8, master);
+    // Neon knistert und stirbt
+    for (let i = 0; i < 16; i++) click(t0 + rnd(7.2, NEON_DIE), rnd(.1, .3), 4200, master);
+    click(t0 + NEON_DIE, .7, 1800, master); tone('sawtooth', 60, t0 + NEON_DIE, .05, .25, master);
     // Raumrauschen in der Stille
     const n = c.createBufferSource(), buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -127,8 +147,24 @@ class Show {
     this.texNeon = NEON.map(([s, col]) => T.neon(s, col));
   }
   async load() {
+    await document.fonts.load('100px Anton');
+    addLights(this.root); this.props = []; this.burst = [];
     const loader = new THREE.TextureLoader();
-    for (const s of STICKERS) {
+    for (const s of STICKERS.filter(s => s.prop)) {
+      const p = new PROPS[s.prop](); p.reset?.(); this.root.add(p.group);
+      const s0 = (s.w / 594) / (p.width * 1.1);
+      p.userData = { ...s, base: mm(s.x, s.y, .01), to: mm(s.to[0], s.to[1], s.to[2]), s0, s1: s0 * s.grow, r0: THREE.MathUtils.degToRad(s.rot) };
+      const scar = new THREE.Mesh(new THREE.PlaneGeometry(s.w / 594 * .9, s.h / 594 * .85),
+        new THREE.MeshBasicMaterial({ color: 0x0b0508, transparent: true, opacity: 0, depthWrite: false }));
+      scar.position.copy(mm(s.x, s.y, .0015)); scar.rotation.z = p.userData.r0; this.root.add(scar); p.userData.scar = scar;
+      this.props.push(p);
+    }
+    for (let i = 0; i < 36; i++) {                      // Münzregen aus dem Automaten (Jackpot)
+      const c = new THREE.Mesh(new THREE.PlaneGeometry(.075, .075), new THREE.MeshBasicMaterial({ map: this.texCoin, transparent: true, depthWrite: false }));
+      c.userData = { j: JACKPOTS[i % 2], v: new THREE.Vector3(rnd(-.55, .55), rnd(.5, 1.05), rnd(.15, .6)), spin: rnd(4, 9) };
+      c.visible = false; c.renderOrder = 4; this.root.add(c); this.burst.push(c);
+    }
+    for (const s of STICKERS.filter(s => s.src)) {
       const map = await loader.loadAsync(`assets/${s.src}.png`); map.colorSpace = THREE.SRGBColorSpace;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w / 594, s.h / 594),
         new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
@@ -148,12 +184,12 @@ class Show {
     let obj;
     if (kind === 'bill') {
       obj = new THREE.Group();
-      const geo = new THREE.PlaneGeometry(.17, .08);
+      const geo = new THREE.PlaneGeometry(.26, .12);
       const front = new THREE.Mesh(geo, mat(this.texBill));
       const back = new THREE.Mesh(geo, mat(T.billBack(pick(MAHNUNGEN)))); back.rotation.y = Math.PI;
       obj.add(front, back); obj.userData.mats = [front.material, back.material];
     } else {
-      const size = kind === 'seven' ? [.08, .1] : kind === 'coin' ? [.06, .06] : [.24, .075];
+      const size = kind === 'seven' ? [.12, .15] : kind === 'coin' ? [.09, .09] : [.36, .11];
       const map = kind === 'seven' ? this.texSeven : kind === 'coin' ? this.texCoin : pick(this.texNeon);
       obj = new THREE.Mesh(new THREE.PlaneGeometry(...size), mat(map));
       if (kind !== 'coin') obj.material.blending = THREE.AdditiveBlending;
@@ -165,11 +201,12 @@ class Show {
   reset() {
     for (const p of this.parts) {
       Object.assign(p.userData, {
-        ts: rnd(1, 5.6), a0: rnd(0, Math.PI * 2), R: rnd(.3, .95), zT: rnd(.12, .7), w: rnd(.6, 1.4) * (Math.random() < .5 ? -1 : 1),
+        ts: rnd(1, 5.6), a0: rnd(0, Math.PI * 2), R: rnd(.35, 1.1), zT: rnd(.15, .85), w: rnd(.6, 1.4) * (Math.random() < .5 ? -1 : 1),
         flip: rnd(7, 8.6), kill: rnd(7.2, 9), spin: rnd(-2, 2), fallAt: null,
       });
       p.visible = false; p.rotation.set(0, 0, 0); p.userData.mats.forEach(m => m.opacity = 1);
     }
+    for (const p of this.props || []) { p.reset?.(); p.group.visible = false; p.userData.scar.material.opacity = 0; }
     for (const s of this.stickers) { s.material.map = s.userData.map; s.material.opacity = 1; s.userData.scar.material.opacity = 0; s.position.copy(s.userData.base); s.rotation.set(0, 0, s.userData.r0); s.scale.setScalar(1); }
     this.glow.material.opacity = 0;
   }
@@ -196,6 +233,25 @@ class Show {
         s.rotation.z = u.r0 + u.droop * ease(k); s.position.y -= .14 * k * k;
         s.material.opacity = t < END_AT ? 1 - .45 * k : clamp(.55 - (t - END_AT) * .2, .15);
       }
+    }
+    // Casino-Objekte: springen aus dem Plakat, werden groß, spielen – und sterben im Kipp-Moment
+    for (const [i, p] of this.props.entries()) {
+      const u = p.userData, g = p.group; u.scar.material.opacity = .85 * clamp((t - .3) / .5);
+      g.visible = t >= .3; if (!g.visible) continue;
+      const e = ease((t - .3) / 1.3), sc = lerp(u.s0, u.s1, back((t - .3) / 1.2));
+      g.scale.setScalar(Math.max(.001, sc)); g.position.lerpVectors(u.base, u.to, e);
+      const sway = Math.sin(t * .9 + i * 1.7) * .14;
+      g.rotation.set(lerp(u.pose[0], 0, e), lerp(u.pose[1], sway, e), u.r0 + lerp(u.pose[2], 0, e));
+      if (t > 1.6 && t < 9) g.position.y += Math.sin(t * 1.8 + i) * .012;
+      if (t >= 9) { const k = clamp((t - 9) / 3); g.position.y -= .22 * k * k; g.rotation.z += u.droop * ease(k); g.rotation.x += .55 * ease(k); }
+      p.update(t, dt);
+    }
+    const slot = this.props.find(p => p.userData.prop === 'slot');
+    for (const c of this.burst) {
+      const u = c.userData, a = t - u.j; c.visible = a > 0 && a < 1.8; if (!c.visible) continue;
+      const o = slot.userData.to;
+      c.position.set(o.x + u.v.x * a, o.y + .12 + u.v.y * a - 1.1 * a * a, o.z + .06 + u.v.z * a); c.rotation.z = a * u.spin;
+      c.material.opacity = clamp(2 * (1.8 - a));
     }
     // Gewinnregen
     for (const p of this.parts) {

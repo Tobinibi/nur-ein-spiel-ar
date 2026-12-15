@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Casino-Sticker rendern</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+<style>
+  body { margin:0; padding:20px; background:#2a1820 repeating-conic-gradient(#33222a 0 25%, #2a1820 0 50%) 0 0/24px 24px; font-family:system-ui; color:#fff; }
+  #out { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start; }
+  figure { margin:0; } figure img { max-width:420px; max-height:420px; display:block; } figcaption { font-size:13px; opacity:.8; }
+</style>
+</head>
+<body>
+<p id="status">Rendere …</p>
+<div id="out"></div>
+<script type="module">
+// Rendert die Casino-Objekte als freigestellte PNGs fürs Plakat (gleiche Quelle wie die AR).
+// ?save=1 speichert nach AR/assets/poster/<name>.png   ?t=… Zeitpunkt im Storyboard
+import * as THREE from 'three';
+import { PROPS, addLights } from '../props.js';
+
+const q = new URLSearchParams(location.search), SAVE = q.has('save'), T = +(q.get('t') || 6);
+const POSE = {                                     // Drehung wie „aus dem Screen geflogen“
+  sign: { y: .38, x: -.12, z: .1 }, slot: { y: -.34, x: .14, z: -.06 },
+  neon: { y: .3, x: -.1, z: .05 }, chip: { y: 0, x: .5, z: -.25 },
+};
+await document.fonts.load('100px Anton');
+const S = 5000, renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false });
+renderer.setSize(S, S); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.setClearColor(0x000000, 0);
+const log = [];
+for (const [name, Cls] of Object.entries(PROPS)) {
+  const scene = new THREE.Scene(); addLights(scene);
+  const p = new Cls(); p.still = true; p.reset?.(); p.update(T, 0);
+  if (name === 'chip') p.spinner.rotation.y = .45;
+  const P = POSE[name]; p.group.rotation.set(P.x, P.y, P.z); scene.add(p.group);
+  const r = Math.max(p.width, p.height) * 1.25, cam = new THREE.PerspectiveCamera(32, 1, .01, 10);
+  cam.position.set(0, 0, r / Math.tan(THREE.MathUtils.degToRad(16))); cam.lookAt(0, 0, 0);
+  renderer.render(scene, cam);
+  // Freistellen: auf die sichtbaren Pixel zuschneiden
+  const c2 = document.createElement('canvas'); c2.width = c2.height = S; const g = c2.getContext('2d'); g.drawImage(renderer.domElement, 0, 0);
+  const d = g.getImageData(0, 0, S, S).data; let x0 = S, y0 = S, x1 = 0, y1 = 0;
+  for (let y = 0; y < S; y += 4) for (let x = 0; x < S; x += 4) if (d[(y * S + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const pad = 40; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(S, x1 + pad); y1 = Math.min(S, y1 + pad);
+  const c3 = document.createElement('canvas'); c3.width = x1 - x0; c3.height = y1 - y0; c3.getContext('2d').drawImage(c2, x0, y0, c3.width, c3.height, 0, 0, c3.width, c3.height);
+  const url = c3.toDataURL('image/png');
+  const fig = document.createElement('figure'); fig.innerHTML = `<img src="${url}"><figcaption>${name} · ${c3.width}×${c3.height}</figcaption>`; document.getElementById('out').append(fig);
+  if (SAVE) log.push(await (await fetch(`/tools/save-png?name=${name}`, { method: 'POST', body: url })).text());
+  else log.push(`${name} ${c3.width}x${c3.height}`);
+}
+document.getElementById('status').textContent = 'FERTIG: ' + log.join(' · ');
+</script>
+</body>
+</html>
